@@ -2,6 +2,8 @@
 
 > AI-Powered Academic Planning Platform
 
+https://github.com/user-attachments/assets/ff20873f-df19-4361-80ea-0243b140a6da
+
 ## Project Structure
 
 ```
