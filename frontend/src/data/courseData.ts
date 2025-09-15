@@ -572,11 +572,11 @@ export const generateScheduleForUser = (
 
   // Convert to scheduled courses with sample times
   const timeSlots = [
-    { start: "09:00", end: "10:50", days: ["M", "W"] },
+    { start: "09:00", end: "10:50", days: ["M", "W", "F"] },
     { start: "11:00", end: "12:50", days: ["T", "R"] },
     { start: "13:00", end: "14:50", days: ["T", "R"] },
     { start: "14:00", end: "15:50", days: ["M", "W"] },
-    { start: "09:00", end: "10:50", days: ["F"] }
+    { start: "16:00", end: "17:50", days: ["F"] }
   ];
 
   const instructors = ["Dr. Smith", "Prof. Johnson", "Dr. Williams", "Prof. Chen", "Dr. Martinez"];

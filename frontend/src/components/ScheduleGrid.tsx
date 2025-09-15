@@ -116,8 +116,8 @@ const ScheduleGrid = ({ courses, title = "Weekly Schedule", scheduleDays = 5 }: 
       const courseStart = parseInt(course.startTime.replace(":", ""));
       const courseEnd = parseInt(course.endTime.replace(":", ""));
       
-      // Only show course in its starting time slot to prevent overlaps
-      return slotTime === courseStart;
+      // Show course in all time slots it occupies (start time through end time)
+      return slotTime >= courseStart && slotTime < courseEnd;
     });
   };
 
@@ -162,6 +162,11 @@ const ScheduleGrid = ({ courses, title = "Weekly Schedule", scheduleDays = 5 }: 
                     <div key={`${day}-${time}`} className="p-1 border-r border-b min-h-[70px] relative bg-gray-50/50">
                       {coursesInSlot.map((course, index) => {
                         const duration = getDurationInSlots(course.startTime, course.endTime);
+                        const isStartingSlot = parseInt(time.replace(":", "")) === parseInt(course.startTime.replace(":", ""));
+                        
+                        // Only render the course card in its starting time slot
+                        if (!isStartingSlot) return null;
+                        
                         return (
                           <div
                             key={`${course.id}-${day}-${time}`}

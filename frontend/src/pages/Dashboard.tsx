@@ -251,18 +251,18 @@ const Dashboard = () => {
                           <span className="text-sm font-medium">Total Credits</span>
                           <span className="text-sm text-muted-foreground">
                             {userProfile ? 
-                              (userProfile.completedCourses?.length || 0) * 4 : 0
+                              ((userProfile.completedCourses?.length || 0) + (userProfile.apScores?.length || 0)) * 4 : 0
                             } / 180
                           </span>
                         </div>
                         <Progress 
                           value={userProfile ? 
-                            ((userProfile.completedCourses?.length || 0) * 4 / 180) * 100 : 0
+                            (((userProfile.completedCourses?.length || 0) + (userProfile.apScores?.length || 0)) * 4 / 180) * 100 : 0
                           } 
                           className="h-2" 
                         />
                         <span className="text-xs text-muted-foreground">
-                          {180 - (userProfile ? (userProfile.completedCourses?.length || 0) * 4 : 0)} credits remaining
+                          {180 - (userProfile ? ((userProfile.completedCourses?.length || 0) + (userProfile.apScores?.length || 0)) * 4 : 0)} credits remaining
                         </span>
                       </div>
 
@@ -271,27 +271,45 @@ const Dashboard = () => {
                         <div className="flex items-center justify-between">
                           <span className="text-sm font-medium">Major Courses</span>
                           <span className="text-sm text-muted-foreground">
-                            {userProfile ? 
-                              userProfile.completedCourses?.filter(course => 
+                            {(() => {
+                              if (!userProfile) return "0 / 15";
+                              const completedMajor = userProfile.completedCourses?.filter(course => 
                                 course.startsWith('CS') || course.startsWith('MATH')
-                              ).length || 0 : 0
-                            } / 15
+                              ).length || 0;
+                              const apMajor = userProfile.apScores?.filter(ap => {
+                                const courseName = ap.course.toLowerCase();
+                                return courseName.includes('computer science') || courseName.includes('calculus');
+                              }).length || 0;
+                              return `${completedMajor + apMajor} / 15`;
+                            })()}
                           </span>
                         </div>
                         <Progress 
-                          value={userProfile ? 
-                            ((userProfile.completedCourses?.filter(course => 
+                          value={(() => {
+                            if (!userProfile) return 0;
+                            const completedMajor = userProfile.completedCourses?.filter(course => 
                               course.startsWith('CS') || course.startsWith('MATH')
-                            ).length || 0) / 15) * 100 : 0
-                          } 
+                            ).length || 0;
+                            const apMajor = userProfile.apScores?.filter(ap => {
+                              const courseName = ap.course.toLowerCase();
+                              return courseName.includes('computer science') || courseName.includes('calculus');
+                            }).length || 0;
+                            return ((completedMajor + apMajor) / 15) * 100;
+                          })()}
                           className="h-2" 
                         />
                         <span className="text-xs text-muted-foreground">
-                          {15 - (userProfile ? 
-                            userProfile.completedCourses?.filter(course => 
+                          {(() => {
+                            if (!userProfile) return "15 courses remaining";
+                            const completedMajor = userProfile.completedCourses?.filter(course => 
                               course.startsWith('CS') || course.startsWith('MATH')
-                            ).length || 0 : 0
-                          )} courses remaining
+                            ).length || 0;
+                            const apMajor = userProfile.apScores?.filter(ap => {
+                              const courseName = ap.course.toLowerCase();
+                              return courseName.includes('computer science') || courseName.includes('calculus');
+                            }).length || 0;
+                            return `${15 - (completedMajor + apMajor)} courses remaining`;
+                          })()}
                         </span>
                       </div>
 
@@ -300,30 +318,54 @@ const Dashboard = () => {
                         <div className="flex items-center justify-between">
                           <span className="text-sm font-medium">General Education</span>
                           <span className="text-sm text-muted-foreground">
-                            {userProfile ? 
-                              userProfile.completedCourses?.filter(course => 
+                            {(() => {
+                              if (!userProfile) return "0 / 10";
+                              const completedGE = userProfile.completedCourses?.filter(course => 
                                 course.startsWith('ENGCOMP') || course.startsWith('HIST') || 
                                 course.startsWith('PSYCH') || course.includes('GE')
-                              ).length || 0 : 0
-                            } / 10
+                              ).length || 0;
+                              const apGE = userProfile.apScores?.filter(ap => {
+                                const courseName = ap.course.toLowerCase();
+                                return courseName.includes('english') || courseName.includes('history') || 
+                                       courseName.includes('psychology') || courseName.includes('us history') ||
+                                       courseName.includes('world history');
+                              }).length || 0;
+                              return `${completedGE + apGE} / 10`;
+                            })()}
                           </span>
                         </div>
                         <Progress 
-                          value={userProfile ? 
-                            ((userProfile.completedCourses?.filter(course => 
+                          value={(() => {
+                            if (!userProfile) return 0;
+                            const completedGE = userProfile.completedCourses?.filter(course => 
                               course.startsWith('ENGCOMP') || course.startsWith('HIST') || 
                               course.startsWith('PSYCH') || course.includes('GE')
-                            ).length || 0) / 10) * 100 : 0
-                          } 
+                            ).length || 0;
+                            const apGE = userProfile.apScores?.filter(ap => {
+                              const courseName = ap.course.toLowerCase();
+                              return courseName.includes('english') || courseName.includes('history') || 
+                                     courseName.includes('psychology') || courseName.includes('us history') ||
+                                     courseName.includes('world history');
+                            }).length || 0;
+                            return ((completedGE + apGE) / 10) * 100;
+                          })()}
                           className="h-2" 
                         />
                         <span className="text-xs text-muted-foreground">
-                          {10 - (userProfile ? 
-                            userProfile.completedCourses?.filter(course => 
+                          {(() => {
+                            if (!userProfile) return "10 courses remaining";
+                            const completedGE = userProfile.completedCourses?.filter(course => 
                               course.startsWith('ENGCOMP') || course.startsWith('HIST') || 
                               course.startsWith('PSYCH') || course.includes('GE')
-                            ).length || 0 : 0
-                          )} courses remaining
+                            ).length || 0;
+                            const apGE = userProfile.apScores?.filter(ap => {
+                              const courseName = ap.course.toLowerCase();
+                              return courseName.includes('english') || courseName.includes('history') || 
+                                     courseName.includes('psychology') || courseName.includes('us history') ||
+                                     courseName.includes('world history');
+                            }).length || 0;
+                            return `${10 - (completedGE + apGE)} courses remaining`;
+                          })()}
                         </span>
                       </div>
 
@@ -332,30 +374,51 @@ const Dashboard = () => {
                         <div className="flex items-center justify-between">
                           <span className="text-sm font-medium">Science Courses</span>
                           <span className="text-sm text-muted-foreground">
-                            {userProfile ? 
-                              userProfile.completedCourses?.filter(course => 
+                            {(() => {
+                              if (!userProfile) return "0 / 6";
+                              const completedScience = userProfile.completedCourses?.filter(course => 
                                 course.startsWith('PHYSICS') || course.startsWith('CHEM') || 
                                 course.startsWith('LIFESCI') || course.startsWith('STATS')
-                              ).length || 0 : 0
-                            } / 6
+                              ).length || 0;
+                              const apScience = userProfile.apScores?.filter(ap => {
+                                const courseName = ap.course.toLowerCase();
+                                return courseName.includes('physics') || courseName.includes('chemistry') || 
+                                       courseName.includes('biology') || courseName.includes('statistics');
+                              }).length || 0;
+                              return `${completedScience + apScience} / 6`;
+                            })()}
                           </span>
                         </div>
                         <Progress 
-                          value={userProfile ? 
-                            ((userProfile.completedCourses?.filter(course => 
+                          value={(() => {
+                            if (!userProfile) return 0;
+                            const completedScience = userProfile.completedCourses?.filter(course => 
                               course.startsWith('PHYSICS') || course.startsWith('CHEM') || 
                               course.startsWith('LIFESCI') || course.startsWith('STATS')
-                            ).length || 0) / 6) * 100 : 0
-                          } 
+                            ).length || 0;
+                            const apScience = userProfile.apScores?.filter(ap => {
+                              const courseName = ap.course.toLowerCase();
+                              return courseName.includes('physics') || courseName.includes('chemistry') || 
+                                     courseName.includes('biology') || courseName.includes('statistics');
+                            }).length || 0;
+                            return ((completedScience + apScience) / 6) * 100;
+                          })()}
                           className="h-2" 
                         />
                         <span className="text-xs text-muted-foreground">
-                          {6 - (userProfile ? 
-                            userProfile.completedCourses?.filter(course => 
+                          {(() => {
+                            if (!userProfile) return "6 courses remaining";
+                            const completedScience = userProfile.completedCourses?.filter(course => 
                               course.startsWith('PHYSICS') || course.startsWith('CHEM') || 
                               course.startsWith('LIFESCI') || course.startsWith('STATS')
-                            ).length || 0 : 0
-                          )} courses remaining
+                            ).length || 0;
+                            const apScience = userProfile.apScores?.filter(ap => {
+                              const courseName = ap.course.toLowerCase();
+                              return courseName.includes('physics') || courseName.includes('chemistry') || 
+                                     courseName.includes('biology') || courseName.includes('statistics');
+                            }).length || 0;
+                            return `${6 - (completedScience + apScience)} courses remaining`;
+                          })()}
                         </span>
                       </div>
                     </div>
