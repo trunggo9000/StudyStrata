@@ -1,6 +1,6 @@
 # Study Strata
 
-> AI-Powered Academic Planning Platform
+> Study Strata is a full-stack academic planning tool that leverages AI and optimization algorithms to generate personalized course schedules and degree roadmaps for students. The platform is designed to help undergraduates navigate complex course prerequisites, unit caps, and graduation requirements while optimizing for workload balance and academic goals.
 
 https://github.com/user-attachments/assets/ff20873f-df19-4361-80ea-0243b140a6da
 
