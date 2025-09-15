@@ -30,36 +30,180 @@ const ScheduleOptimizer = ({ currentSchedule, onScheduleUpdate, scheduleDays, on
   const [optimizationResult, setOptimizationResult] = useState<OptimizationResult | null>(null);
   const [localScheduleDays, setLocalScheduleDays] = useState<ScheduleDays>(scheduleDays.toString() as ScheduleDays);
 
+  // Smart course redistribution when days preference changes
+  const redistributeCoursesToAvailableDays = (schedule: ScheduledCourse[], targetDays: number): ScheduledCourse[] => {
+    const availableDays = ["M", "T", "W", "R", "F"].slice(0, targetDays);
+    const timeSlots = ["09:00", "11:00", "13:00", "15:00", "16:00"];
+    
+    // For 5-day schedules, ensure we use all days including Friday
+    if (targetDays === 5) {
+      // Redistribute all courses to ensure Friday utilization
+      const patterns = getPreferredDayPatterns(5);
+      return schedule.map((course, index) => {
+        const patternIndex = index % patterns.length;
+        const timeIndex = Math.floor(index / patterns.length) % timeSlots.length;
+        
+        return {
+          ...course,
+          days: patterns[patternIndex],
+          startTime: timeSlots[timeIndex],
+          endTime: addMinutesToTime(timeSlots[timeIndex], 110)
+        };
+      });
+    }
+    
+    // For day reduction (e.g., 5 to 4 days), ensure ALL courses are redistributed
+    // Group courses that need to be moved (those on unavailable days)
+    const coursesToRedistribute = schedule.filter(course => 
+      !course.days.every(day => availableDays.includes(day))
+    );
+    
+    const coursesAlreadyFit = schedule.filter(course => 
+      course.days.every(day => availableDays.includes(day))
+    );
+    
+    // Create a schedule map to track occupied slots
+    const scheduleMap: { [key: string]: boolean } = {};
+    
+    // For courses that already fit, mark their slots as occupied
+    coursesAlreadyFit.forEach(course => {
+      course.days.forEach(day => {
+        scheduleMap[`${day}-${course.startTime}`] = true;
+      });
+    });
+    
+    // Redistribute courses that don't fit to available days
+    const redistributedCourses = coursesToRedistribute.map((course, index) => {
+      // Find the best available slot that doesn't conflict
+      let bestSlot = findBestAvailableSlot(course, availableDays, timeSlots, scheduleMap);
+      
+      if (!bestSlot) {
+        // If no perfect slot available, find any available slot
+        bestSlot = findAnyAvailableSlot(availableDays, timeSlots, scheduleMap, index);
+      }
+      
+      if (!bestSlot) {
+        // Last resort: use fallback patterns with different times
+        bestSlot = getFallbackSlot(index, availableDays.length, timeSlots);
+      }
+      
+      // Ensure we have a valid slot - this should never be null
+      if (!bestSlot) {
+        // Emergency fallback - place on first available day at different time
+        const fallbackDay = availableDays[0];
+        const fallbackTime = timeSlots[(index + 2) % timeSlots.length];
+        bestSlot = {
+          days: [fallbackDay],
+          startTime: fallbackTime,
+          endTime: addMinutesToTime(fallbackTime, 110)
+        };
+      }
+      
+      // Mark the new slot as occupied
+      bestSlot.days.forEach(day => {
+        scheduleMap[`${day}-${bestSlot.startTime}`] = true;
+      });
+      
+      return {
+        ...course,
+        days: bestSlot.days,
+        startTime: bestSlot.startTime,
+        endTime: bestSlot.endTime
+      };
+    });
+    
+    return [...coursesAlreadyFit, ...redistributedCourses];
+  };
+  
+  const findAnyAvailableSlot = (availableDays: string[], timeSlots: string[], scheduleMap: { [key: string]: boolean }, courseIndex: number) => {
+    const patterns = getPreferredDayPatterns(availableDays.length);
+    
+    // Try each time slot with each pattern
+    for (const timeSlot of timeSlots) {
+      for (const pattern of patterns) {
+        const isSlotFree = pattern.every(day => !scheduleMap[`${day}-${timeSlot}`]);
+        if (isSlotFree) {
+          return {
+            days: pattern,
+            startTime: timeSlot,
+            endTime: addMinutesToTime(timeSlot, 110)
+          };
+        }
+      }
+    }
+    
+    // If still no slot found, try single days
+    for (const timeSlot of timeSlots) {
+      for (const day of availableDays) {
+        if (!scheduleMap[`${day}-${timeSlot}`]) {
+          return {
+            days: [day],
+            startTime: timeSlot,
+            endTime: addMinutesToTime(timeSlot, 110)
+          };
+        }
+      }
+    }
+    
+    return null;
+  };
+  
+  const findBestAvailableSlot = (course: ScheduledCourse, availableDays: string[], timeSlots: string[], scheduleMap: { [key: string]: boolean }) => {
+    // Try to keep similar day patterns if possible
+    const preferredPatterns = getPreferredDayPatterns(availableDays.length);
+    
+    for (const timeSlot of timeSlots) {
+      for (const pattern of preferredPatterns) {
+        const isSlotFree = pattern.every(day => !scheduleMap[`${day}-${timeSlot}`]);
+        if (isSlotFree) {
+          return {
+            days: pattern,
+            startTime: timeSlot,
+            endTime: addMinutesToTime(timeSlot, 110)
+          };
+        }
+      }
+    }
+    return null;
+  };
+  
+  const getFallbackSlot = (index: number, targetDays: number, timeSlots: string[]) => {
+    const patterns = getPreferredDayPatterns(targetDays);
+    const selectedPattern = patterns[index % patterns.length];
+    // Use a different time slot to avoid conflicts
+    const timeIndex = (index + 1) % timeSlots.length;
+    const selectedTime = timeSlots[timeIndex];
+    
+    return {
+      days: selectedPattern,
+      startTime: selectedTime,
+      endTime: addMinutesToTime(selectedTime, 110)
+    };
+  };
+  
+  const getPreferredDayPatterns = (targetDays: number): string[][] => {
+    switch (targetDays) {
+      case 2:
+        return [["T", "R"]];
+      case 3:
+        return [["M", "W", "F"], ["M", "W"], ["W", "F"], ["M", "F"]];
+      case 4:
+        return [["M", "W"], ["T", "R"], ["M", "T"], ["W", "R"], ["T", "W"], ["M", "R"], ["M", "T", "W"], ["T", "W", "R"]];
+      case 5:
+      default:
+        return [["M", "W", "F"], ["T", "R"], ["M", "W"], ["T", "F"], ["W", "F"], ["M", "F"], ["R", "F"]];
+    }
+  };
+
   // Auto-update schedule when days preference changes
   const handleScheduleDaysChange = (newDaysValue: ScheduleDays) => {
     setLocalScheduleDays(newDaysValue);
     const newDaysNum = parseInt(newDaysValue);
     onScheduleDaysChange(newDaysNum);
     
-    // Immediately redistribute courses based on new day preference
-    const optimizedSchedule = currentSchedule.map((course, index) => {
-      let newDays: string[] = [];
-      
-      if (newDaysValue === "2") {
-        newDays = ["T", "R"];
-      } else if (newDaysValue === "3") {
-        const patterns = [["M", "W", "F"], ["M", "W"], ["W", "F"], ["M", "F"]];
-        newDays = patterns[index % patterns.length];
-      } else if (newDaysValue === "4") {
-        const patterns = [["M", "W"], ["T", "R"], ["M", "T", "W"], ["T", "W", "R"]];
-        newDays = patterns[index % patterns.length];
-      } else {
-        const patterns = [["M", "W", "F"], ["T", "R"], ["M", "W"], ["T", "R"], ["M", "T", "W", "R", "F"]];
-        newDays = patterns[index % patterns.length];
-      }
-      
-      return {
-        ...course,
-        days: newDays
-      };
-    });
-    
-    onScheduleUpdate(optimizedSchedule);
+    // Intelligently redistribute courses to fit within available days
+    const redistributedSchedule = redistributeCoursesToAvailableDays(currentSchedule, newDaysNum);
+    onScheduleUpdate(redistributedSchedule);
   };
 
   const analyzeSchedule = (schedule: ScheduledCourse[]): OptimizationResult => {
@@ -202,7 +346,7 @@ const ScheduleOptimizer = ({ currentSchedule, onScheduleUpdate, scheduleDays, on
     // Simple optimization: spread classes evenly and avoid conflicts
     const optimized = [...schedule];
     const timeSlots = ["09:00", "11:00", "13:00", "15:00"];
-    const days = [["M", "W", "F"], ["T", "R"], ["M", "W"], ["T", "R", "F"]];
+    const days = [["M", "W", "F"], ["T", "R"], ["M", "W"], ["T", "F"], ["W", "F"]];
     
     optimized.forEach((course, index) => {
       if (index < timeSlots.length) {
@@ -229,33 +373,8 @@ const ScheduleOptimizer = ({ currentSchedule, onScheduleUpdate, scheduleDays, on
     // Simulate optimization process
     await new Promise(resolve => setTimeout(resolve, 2000));
     
-    // Apply schedule days filter to current schedule
-    const optimizedSchedule = currentSchedule.map((course, index) => {
-      // Redistribute courses based on selected days
-      let newDays: string[] = [];
-      
-      if (localScheduleDays === "2") {
-        // Tuesday/Thursday pattern for 2-day schedule - alternate courses
-        newDays = index % 2 === 0 ? ["T", "R"] : ["T", "R"];
-      } else if (localScheduleDays === "3") {
-        // Monday/Wednesday/Friday pattern for 3-day schedule
-        const patterns = [["M", "W", "F"], ["M", "W"], ["W", "F"], ["M", "F"]];
-        newDays = patterns[index % patterns.length];
-      } else if (localScheduleDays === "4") {
-        // Monday through Thursday for 4-day schedule
-        const patterns = [["M", "W"], ["T", "R"], ["M", "T", "W"], ["T", "W", "R"]];
-        newDays = patterns[index % patterns.length];
-      } else {
-        // All 5 days for 5-day schedule - distribute across week
-        const patterns = [["M", "W", "F"], ["T", "R"], ["M", "W"], ["T", "R"], ["M", "T", "W", "R", "F"]];
-        newDays = patterns[index % patterns.length];
-      }
-      
-      return {
-        ...course,
-        days: newDays
-      };
-    });
+    // Apply intelligent course redistribution for optimization
+    const optimizedSchedule = redistributeCoursesToAvailableDays(currentSchedule, parseInt(localScheduleDays));
     
     const result = analyzeSchedule(optimizedSchedule);
     result.optimizedSchedule = optimizedSchedule;
@@ -421,7 +540,7 @@ const ScheduleOptimizer = ({ currentSchedule, onScheduleUpdate, scheduleDays, on
 
             {/* Apply Optimization Button */}
             <Button 
-              onClick={() => onOptimizedSchedule(optimizationResult.optimizedSchedule)}
+              onClick={() => onScheduleUpdate(optimizationResult.optimizedSchedule)}
               className="w-full"
               variant="outline"
             >

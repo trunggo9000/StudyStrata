@@ -12,7 +12,8 @@ import {
   Target,
   Lightbulb,
   MessageSquare,
-  RefreshCw
+  RefreshCw,
+  Plus
 } from 'lucide-react';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from './ui/card';
 import { Button } from './ui/button';
@@ -64,13 +65,22 @@ interface AIAdvisorProps {
   currentSchedule?: any[];
   onCourseRecommendation?: (courseId: string) => void;
   onScheduleUpdate?: (plan: StudyPlan) => void;
+  userProfile?: {
+    completedCourses?: string[];
+    apScores?: { course: string; score: number }[];
+    graduationTimeline?: string;
+    major?: string;
+  };
+  onTabChange?: (tab: string) => void;
 }
 
 export const AIAdvisor: React.FC<AIAdvisorProps> = ({
   studentId,
   currentSchedule = [],
   onCourseRecommendation,
-  onScheduleUpdate
+  onScheduleUpdate,
+  userProfile,
+  onTabChange
 }) => {
   const [messages, setMessages] = useState<Message[]>([]);
   const [inputMessage, setInputMessage] = useState('');
@@ -187,7 +197,58 @@ export const AIAdvisor: React.FC<AIAdvisorProps> = ({
     let recommendations: CourseRecommendation[] = [];
     let suggestions: string[] = [];
 
-    if (input.includes('plan') || input.includes('semester') || input.includes('schedule')) {
+    if (input.includes('degree requirements') || input.includes('requirements')) {
+      const completedCourses = userProfile?.completedCourses || [];
+      const major = userProfile?.major || 'Computer Science';
+      
+      content = `Here are the ${major} degree requirements:\n\n**Core Requirements (72 units):**\n• CS31, CS32, CS33 - Programming Fundamentals\n• CS35L - Software Construction\n• CS111 - Operating Systems\n• CS118 - Computer Network Fundamentals\n• CS180, CS181 - Algorithms and Complexity\n\n**Mathematics (20 units):**\n• MATH31A, 31B, 32A, 32B - Calculus Series\n• MATH61 - Discrete Structures\n\n**Science (12 units):**\n• PHYSICS1A, 1B, 1C - Physics Series\n• Or CHEM20A, 20B - Chemistry Series\n\n**Technical Breadth (20 units):**\n• Choose from approved upper-division courses\n\n**General Education (60 units):**\n• Writing I & II, Diversity, Arts & Literature, etc.\n\n**Capstone (4 units):**\n• CS188, CS180, or approved project course\n\nBased on your completed courses (${completedCourses.length}), you still need approximately ${Math.max(0, 45 - completedCourses.length)} courses to complete your degree.`;
+      
+      suggestions = ['Show missing courses only', 'Plan course sequence', 'Check prerequisites'];
+    } else if (input.includes('alternative schedule') || input.includes('generate') && input.includes('schedule')) {
+      const completedCourses = userProfile?.completedCourses || [];
+      const apScores = userProfile?.apScores || [];
+      const graduationTimeline = userProfile?.graduationTimeline || '4_years';
+      
+      // Get AP equivalent courses
+      const apEquivalents: string[] = [];
+      apScores.forEach(ap => {
+        if (ap.course === "Computer Science A" && ap.score >= 4) apEquivalents.push("CS31");
+        if (ap.course === "Calculus BC" && ap.score >= 4) apEquivalents.push("MATH31A", "MATH31B");
+        if (ap.course === "Calculus AB" && ap.score >= 4) apEquivalents.push("MATH31A");
+        if (ap.course === "Physics C: Mechanics" && ap.score >= 4) apEquivalents.push("PHYSICS1A");
+      });
+
+      const excludedCourses = [...completedCourses, ...apEquivalents];
+      const courseCount = graduationTimeline === "3_years" ? 5 : graduationTimeline === "5_years" ? 3 : 4;
+      
+      content = `Here's an alternative schedule for ${graduationTimeline.replace('_', ' ')} graduation:\n\n**Recommended Next Quarter (${courseCount} courses):**\n\n`;
+      
+      // Generate course recommendations based on what's not completed
+      const nextCourses = [];
+      if (!excludedCourses.includes('CS32')) nextCourses.push('CS32 - Data Structures');
+      if (!excludedCourses.includes('CS33')) nextCourses.push('CS33 - Computer Organization');
+      if (!excludedCourses.includes('CS35L')) nextCourses.push('CS35L - Software Construction');
+      if (!excludedCourses.includes('MATH31B')) nextCourses.push('MATH31B - Integration and Infinite Series');
+      if (!excludedCourses.includes('MATH32A')) nextCourses.push('MATH32A - Calculus of Several Variables');
+      if (!excludedCourses.includes('PHYSICS1A')) nextCourses.push('PHYSICS1A - Mechanics');
+      if (!excludedCourses.includes('ENGCOMP3')) nextCourses.push('ENGCOMP3 - Writing III');
+      
+      nextCourses.slice(0, courseCount).forEach((course, index) => {
+        content += `${index + 1}. ${course}\n`;
+      });
+      
+      content += `\n**Schedule Benefits:**\n• Maintains prerequisite sequence\n• Balances technical and GE requirements\n• Optimized for ${graduationTimeline.replace('_', ' ')} timeline\n• Considers your AP credits and completed courses`;
+      
+      recommendations = nextCourses.slice(0, Math.min(3, courseCount)).map((course, index) => ({
+        courseId: course.split(' - ')[0],
+        title: course.split(' - ')[1] || course,
+        reason: index === 0 ? 'Next logical step in CS sequence' : 'Important for degree progression',
+        priority: index < 2 ? 'high' : 'medium',
+        quarter: 'Next Quarter'
+      }));
+      
+      suggestions = ['Apply this schedule', 'See alternative options', 'Check time conflicts'];
+    } else if (input.includes('plan') || input.includes('semester')) {
       content = 'Based on your current progress and interests, I recommend focusing on core CS courses next semester. You should prioritize CS61B (Data Structures) and consider adding CS70 (Discrete Math) to stay on track for advanced courses.';
       recommendations = [
         {
@@ -206,8 +267,13 @@ export const AIAdvisor: React.FC<AIAdvisorProps> = ({
         }
       ];
       suggestions = ['Show detailed course sequence', 'Check for conflicts', 'Alternative options'];
-    } else if (input.includes('progress') || input.includes('degree') || input.includes('graduation')) {
-      content = 'You\'ve completed 65% of your major requirements and are on track to graduate in Spring 2026. You need 45 more units in major courses and should complete your capstone project by Fall 2025.';
+    } else if (input.includes('progress') || input.includes('graduation')) {
+      const completedCourses = userProfile?.completedCourses || [];
+      const apScores = userProfile?.apScores || [];
+      const totalCredits = (completedCourses.length * 4) + (apScores.filter(ap => ap.score >= 4).length * 4);
+      const progressPercent = Math.min((totalCredits / 180) * 100, 100);
+      
+      content = `You've completed ${Math.round(progressPercent)}% of your degree requirements with ${totalCredits} units earned. You're on track to graduate in ${userProfile?.graduationTimeline || '4 years'}. You need approximately ${Math.max(0, 180 - totalCredits)} more units to complete your degree.`;
       suggestions = ['View detailed progress report', 'Plan remaining courses', 'Graduation timeline'];
     } else if (input.includes('elective') || input.includes('recommend')) {
       content = 'Based on your strong performance in programming courses and interest in AI, I recommend CS188 (Intro to AI) or CS186 (Database Systems). Both align well with current industry trends and your academic strengths.';
@@ -288,65 +354,54 @@ export const AIAdvisor: React.FC<AIAdvisorProps> = ({
     <div className="h-full flex flex-col">
       <Tabs value={activeTab} onValueChange={setActiveTab} className="flex-1 flex flex-col">
         <div className="border-b">
-          <TabsList className="grid w-full grid-cols-3">
+          <TabsList className="grid w-full grid-cols-1">
             <TabsTrigger value="chat" className="flex items-center space-x-2">
               <MessageSquare className="h-4 w-4" />
-              <span>Chat</span>
-            </TabsTrigger>
-            <TabsTrigger value="insights" className="flex items-center space-x-2">
-              <Sparkles className="h-4 w-4" />
-              <span>Insights</span>
-            </TabsTrigger>
-            <TabsTrigger value="plans" className="flex items-center space-x-2">
-              <Target className="h-4 w-4" />
-              <span>Study Plans</span>
+              <span>AI Advisor</span>
             </TabsTrigger>
           </TabsList>
         </div>
 
-        <TabsContent value="chat" className="flex-1 flex flex-col mt-0">
-          <div className="flex-1 flex flex-col">
-            <ScrollArea className="flex-1 p-4">
-              <div className="space-y-4">
-                {messages.map((message) => (
-                  <div key={message.id} className={`flex ${message.type === 'user' ? 'justify-end' : 'justify-start'}`}>
-                    <div className={`max-w-[80%] ${message.type === 'user' ? 'order-2' : 'order-1'}`}>
-                      <div className={`flex items-start space-x-2 ${message.type === 'user' ? 'flex-row-reverse space-x-reverse' : ''}`}>
-                        <div className={`w-8 h-8 rounded-full flex items-center justify-center ${
-                          message.type === 'user' ? 'bg-blue-600' : 'bg-gradient-to-r from-purple-600 to-blue-600'
-                        }`}>
-                          {message.type === 'user' ? (
-                            <User className="h-4 w-4 text-white" />
-                          ) : (
-                            <Bot className="h-4 w-4 text-white" />
-                          )}
-                        </div>
-                        
-                        <div className={`rounded-lg p-3 ${
-                          message.type === 'user' 
-                            ? 'bg-blue-600 text-white' 
-                            : 'bg-gray-100 text-gray-900'
-                        }`}>
-                          <p className="text-sm">{message.content}</p>
-                          <p className={`text-xs mt-1 ${
-                            message.type === 'user' ? 'text-blue-100' : 'text-gray-500'
-                          }`}>
-                            {message.timestamp.toLocaleTimeString()}
-                          </p>
-                        </div>
+        <TabsContent value="chat" className="flex flex-col h-full mt-0">
+          <div className="flex-1 overflow-y-auto p-4 max-h-[400px]">
+            <div className="space-y-4">
+              {messages.map((message) => (
+                <div key={message.id} className={`flex ${message.type === 'user' ? 'justify-end' : 'justify-start'}`}>
+                  <div className={`max-w-[80%] ${message.type === 'user' ? 'order-2' : 'order-1'}`}>
+                    <div className={`flex items-start space-x-2 ${message.type === 'user' ? 'flex-row-reverse space-x-reverse' : ''}`}>
+                      <div className={`w-8 h-8 rounded-full flex items-center justify-center ${
+                        message.type === 'user' ? 'bg-blue-600' : 'bg-gradient-to-r from-purple-600 to-blue-600'
+                      }`}>
+                        {message.type === 'user' ? (
+                          <User className="h-4 w-4 text-white" />
+                        ) : (
+                          <Bot className="h-4 w-4 text-white" />
+                        )}
                       </div>
+                      <div className={`rounded-lg p-3 ${
+                        message.type === 'user' 
+                          ? 'bg-blue-600 text-white' 
+                          : 'bg-gray-100 text-gray-900'
+                      }`}>
+                        <p className="text-sm whitespace-pre-wrap">{message.content}</p>
+                        <p className="text-xs mt-1 opacity-70">
+                          {message.timestamp.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
+                        </p>
+                      </div>
+                    </div>
 
-                      {/* Course Recommendations */}
-                      {message.recommendations && message.recommendations.length > 0 && (
-                        <div className="mt-3 space-y-2">
-                          <p className="text-sm font-medium text-gray-700">Recommended Courses:</p>
+                    {/* Course Recommendations */}
+                    {message.recommendations && message.recommendations.length > 0 && (
+                      <div className="mt-3 space-y-2">
+                        <h4 className="text-sm font-medium text-gray-700">Recommended Courses:</h4>
+                        <div className="grid gap-2">
                           {message.recommendations.map((rec, index) => (
                             <Card key={index} className="p-3">
-                              <div className="flex justify-between items-start">
+                              <div className="flex items-start justify-between">
                                 <div className="flex-1">
                                   <div className="flex items-center space-x-2">
-                                    <h4 className="font-medium text-sm">{rec.courseId}</h4>
-                                    <Badge className={getPriorityColor(rec.priority)}>
+                                    <span className="font-medium text-sm">{rec.courseId}</span>
+                                    <Badge variant={rec.priority === 'high' ? 'destructive' : rec.priority === 'medium' ? 'default' : 'secondary'}>
                                       {rec.priority}
                                     </Badge>
                                   </div>
@@ -365,79 +420,230 @@ export const AIAdvisor: React.FC<AIAdvisorProps> = ({
                             </Card>
                           ))}
                         </div>
-                      )}
+                      </div>
+                    )}
 
-                      {/* Suggestions */}
-                      {message.suggestions && message.suggestions.length > 0 && (
-                        <div className="mt-3 flex flex-wrap gap-2">
-                          {message.suggestions.map((suggestion, index) => (
-                            <Button
-                              key={index}
-                              variant="outline"
-                              size="sm"
-                              onClick={() => handleSuggestionClick(suggestion)}
-                              className="text-xs"
-                            >
-                              {suggestion}
-                            </Button>
-                          ))}
-                        </div>
-                      )}
+                    {/* Suggestions */}
+                    {message.suggestions && message.suggestions.length > 0 && (
+                      <div className="mt-3 flex flex-wrap gap-2">
+                        {message.suggestions.map((suggestion, index) => (
+                          <Button
+                            key={index}
+                            variant="outline"
+                            size="sm"
+                            onClick={() => handleSuggestionClick(suggestion)}
+                            className="text-xs"
+                          >
+                            {suggestion}
+                          </Button>
+                        ))}
+                      </div>
+                    )}
+                  </div>
+                </div>
+              ))}
+
+              {isTyping && (
+                <div className="flex justify-start">
+                  <div className="flex items-center space-x-2">
+                    <div className="w-8 h-8 rounded-full bg-gradient-to-r from-purple-600 to-blue-600 flex items-center justify-center">
+                      <Bot className="h-4 w-4 text-white" />
+                    </div>
+                    <div className="bg-gray-100 rounded-lg p-3">
+                      <div className="flex space-x-1">
+                        <div className="w-2 h-2 bg-gray-400 rounded-full animate-bounce"></div>
+                        <div className="w-2 h-2 bg-gray-400 rounded-full animate-bounce" style={{ animationDelay: '0.1s' }}></div>
+                        <div className="w-2 h-2 bg-gray-400 rounded-full animate-bounce" style={{ animationDelay: '0.2s' }}></div>
+                      </div>
                     </div>
                   </div>
-                ))}
+                </div>
+              )}
+              <div ref={messagesEndRef} />
+            </div>
+          </div>
 
-                {isTyping && (
-                  <div className="flex justify-start">
-                    <div className="flex items-center space-x-2">
-                      <div className="w-8 h-8 rounded-full bg-gradient-to-r from-purple-600 to-blue-600 flex items-center justify-center">
-                        <Bot className="h-4 w-4 text-white" />
-                      </div>
-                      <div className="bg-gray-100 rounded-lg p-3">
-                        <div className="flex space-x-1">
-                          <div className="w-2 h-2 bg-gray-400 rounded-full animate-bounce"></div>
-                          <div className="w-2 h-2 bg-gray-400 rounded-full animate-bounce" style={{ animationDelay: '0.1s' }}></div>
-                          <div className="w-2 h-2 bg-gray-400 rounded-full animate-bounce" style={{ animationDelay: '0.2s' }}></div>
-                        </div>
+          <div className="border-t p-4 bg-white">
+            <div className="flex space-x-2">
+              <Input
+                value={inputMessage}
+                onChange={(e) => setInputMessage(e.target.value)}
+                placeholder="Ask me about courses, degree requirements, or academic planning..."
+                onKeyPress={(e) => e.key === 'Enter' && sendMessage()}
+                className="flex-1"
+              />
+              <Button onClick={sendMessage} disabled={!inputMessage.trim() || isTyping}>
+                <Send className="h-4 w-4" />
+              </Button>
+            </div>
+          </div>
+
+          {/* Quick Actions below chat */}
+          <div className="border-t p-4 bg-gray-50">
+            <h4 className="font-medium text-sm mb-3 text-gray-700">Quick Actions</h4>
+            <div className="space-y-2">
+              <Button 
+                variant="outline" 
+                size="sm" 
+                className="w-full justify-start text-xs"
+                onClick={() => {
+                  const message = "Can you generate an alternative schedule for me based on my current progress and graduation timeline?";
+                  setInputMessage(message);
+                  sendMessage();
+                }}
+              >
+                <Target className="h-3 w-3 mr-2" />
+                Generate Alternative Schedule
+              </Button>
+              <Button 
+                variant="outline" 
+                size="sm" 
+                className="w-full justify-start text-xs"
+                onClick={() => {
+                  const message = "Can you show me the Computer Science degree requirements and what courses I still need to complete?";
+                  setInputMessage(message);
+                  sendMessage();
+                }}
+              >
+                <BookOpen className="h-3 w-3 mr-2" />
+                View Degree Requirements
+              </Button>
+              <Button 
+                variant="outline" 
+                size="sm" 
+                className="w-full justify-start text-xs"
+                onClick={() => {
+                  const message = "I'd like to update my academic goals and focus areas.";
+                  setInputMessage(message);
+                  sendMessage();
+                }}
+              >
+                <MessageSquare className="h-3 w-3 mr-2" />
+                Update Academic Goals
+              </Button>
+            </div>
+          </div>
+
+          {/* Academic Insights below Quick Actions */}
+          <div className="border-t p-4 bg-white">
+            <div className="flex justify-between items-center mb-3">
+              <h4 className="font-medium text-sm text-gray-700">Academic Insights</h4>
+              <Button variant="outline" size="sm">
+                <RefreshCw className="h-3 w-3 mr-1" />
+                Refresh
+              </Button>
+            </div>
+
+            <div className="space-y-3">
+              {insights.map((insight, index) => (
+                <Card key={index} className={getInsightColor(insight.type)}>
+                  <CardContent className="p-3">
+                    <div className="flex items-start space-x-2">
+                      {getInsightIcon(insight.type)}
+                      <div className="flex-1">
+                        <h5 className="font-medium text-xs">{insight.title}</h5>
+                        <p className="text-xs text-gray-600 mt-1">{insight.description}</p>
+                        {insight.actionable && insight.action && (
+                          <Button variant="outline" size="sm" className="mt-2">
+                            {insight.action}
+                          </Button>
+                        )}
                       </div>
                     </div>
-                  </div>
-                )}
-                <div ref={messagesEndRef} />
-              </div>
-            </ScrollArea>
+                  </CardContent>
+                </Card>
+              ))}
+            </div>
 
-            <div className="border-t p-4">
-              <div className="flex space-x-2">
-                <Input
-                  value={inputMessage}
-                  onChange={(e) => setInputMessage(e.target.value)}
-                  placeholder="Ask me about courses, degree requirements, or academic planning..."
-                  onKeyPress={(e) => e.key === 'Enter' && sendMessage()}
-                  className="flex-1"
-                />
-                <Button onClick={sendMessage} disabled={!inputMessage.trim() || isTyping}>
-                  <Send className="h-4 w-4" />
-                </Button>
+            {/* Progress Overview */}
+            <div className="mt-4">
+              <h5 className="font-medium text-xs text-gray-700 mb-2 flex items-center">
+                <TrendingUp className="h-3 w-3 mr-1" />
+                Degree Progress
+              </h5>
+              <div className="space-y-2">
+                {(() => {
+                  const completedCourses = userProfile?.completedCourses || [];
+                  const apScores = userProfile?.apScores || [];
+                  
+                  // Calculate credits from completed courses (assume 4 credits each)
+                  const completedCredits = completedCourses.length * 4;
+                  
+                  // Calculate AP credits
+                  const apCredits = apScores.reduce((total, ap) => {
+                    if (ap.score >= 4) {
+                      switch (ap.course) {
+                        case "Computer Science A": return total + 4;
+                        case "Calculus BC": return total + 8;
+                        case "Calculus AB": return total + 4;
+                        case "Physics C: Mechanics": return total + 4;
+                        case "English Language": return total + 4;
+                        default: return total + 4;
+                      }
+                    }
+                    return total;
+                  }, 0);
+                  
+                  const totalCredits = completedCredits + apCredits;
+                  const totalRequired = 180;
+                  const majorRequired = 72;
+                  const geRequired = 60;
+                  
+                  // Calculate major progress (assume 60% of completed courses are major courses)
+                  const majorCredits = Math.floor(completedCredits * 0.6) + Math.floor(apCredits * 0.3);
+                  const majorProgress = Math.min((majorCredits / majorRequired) * 100, 100);
+                  
+                  // Calculate GE progress (assume 30% of completed courses are GE)
+                  const geCredits = Math.floor(completedCredits * 0.3) + Math.floor(apCredits * 0.5);
+                  const geProgress = Math.min((geCredits / geRequired) * 100, 100);
+                  
+                  const overallProgress = Math.min((totalCredits / totalRequired) * 100, 100);
+                  
+                  return (
+                    <>
+                      <div>
+                        <div className="flex justify-between text-xs mb-1">
+                          <span>Major Requirements</span>
+                          <span>{Math.round(majorProgress)}%</span>
+                        </div>
+                        <Progress value={majorProgress} className="h-2" />
+                      </div>
+                      <div>
+                        <div className="flex justify-between text-xs mb-1">
+                          <span>General Education</span>
+                          <span>{Math.round(geProgress)}%</span>
+                        </div>
+                        <Progress value={geProgress} className="h-2" />
+                      </div>
+                      <div>
+                        <div className="flex justify-between text-xs mb-1">
+                          <span>Total Units</span>
+                          <span>{totalCredits}/{totalRequired}</span>
+                        </div>
+                        <Progress value={overallProgress} className="h-2" />
+                      </div>
+                    </>
+                  );
+                })()}
               </div>
             </div>
           </div>
         </TabsContent>
 
-        <TabsContent value="insights" className="flex-1 mt-0">
+        <TabsContent value="insights" className="mt-0">
           <div className="p-4 space-y-4">
             <div className="flex justify-between items-center">
-              <h3 className="text-lg font-semibold">Academic Insights</h3>
+              <h3 className="text-base font-semibold">Academic Insights</h3>
               <Button variant="outline" size="sm">
                 <RefreshCw className="h-4 w-4 mr-2" />
                 Refresh
               </Button>
             </div>
 
-            <div className="grid gap-4">
+            <div className="grid gap-3">
               {insights.map((insight, index) => (
                 <Card key={index} className={getInsightColor(insight.type)}>
-                  <CardContent className="p-4">
+                  <CardContent className="p-3">
                     <div className="flex items-start space-x-3">
                       {getInsightIcon(insight.type)}
                       <div className="flex-1">
@@ -457,13 +663,13 @@ export const AIAdvisor: React.FC<AIAdvisorProps> = ({
 
             {/* Progress Overview */}
             <Card>
-              <CardHeader>
-                <CardTitle className="flex items-center space-x-2">
-                  <TrendingUp className="h-5 w-5" />
+              <CardHeader className="pb-3">
+                <CardTitle className="flex items-center space-x-2 text-base">
+                  <TrendingUp className="h-4 w-4" />
                   <span>Degree Progress</span>
                 </CardTitle>
               </CardHeader>
-              <CardContent className="space-y-4">
+              <CardContent className="space-y-3 pt-0">
                 <div>
                   <div className="flex justify-between text-sm mb-1">
                     <span>Major Requirements</span>
@@ -490,11 +696,11 @@ export const AIAdvisor: React.FC<AIAdvisorProps> = ({
           </div>
         </TabsContent>
 
-        <TabsContent value="plans" className="flex-1 mt-0">
+        <TabsContent value="plans" className="mt-0">
           <div className="p-4 space-y-4">
             <div className="flex justify-between items-center">
-              <h3 className="text-lg font-semibold">Study Plans</h3>
-              <Button>
+              <h3 className="text-base font-semibold">Study Plans</h3>
+              <Button size="sm">
                 <Plus className="h-4 w-4 mr-2" />
                 Create Plan
               </Button>

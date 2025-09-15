@@ -1,38 +1,61 @@
-import { useState } from "react";
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
-import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
-import { Button } from "@/components/ui/button";
-import { Badge } from "@/components/ui/badge";
+import { useState, useEffect } from "react";
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '../components/ui/card';
+import { Badge } from '../components/ui/badge';
+import { Button } from '../components/ui/button';
+import { Progress } from '../components/ui/progress';
+import { Tabs, TabsContent, TabsList, TabsTrigger } from '../components/ui/tabs';
+import { 
+  Calendar, 
+  Clock, 
+  BookOpen, 
+  Target, 
+  TrendingUp, 
+  AlertCircle, 
+  CheckCircle, 
+  User, 
+  GraduationCap,
+  CalendarDays,
+  MessageCircle,
+  Plus
+} from 'lucide-react';
 import MultiStepForm from "@/components/MultiStepForm";
 import ScheduleGrid from "@/components/ScheduleGrid";
 import ScheduleOptimizer from "@/components/ScheduleOptimizer";
-import AdvisorChat from "@/components/AdvisorChat";
-import { sampleCurrentSchedule } from "@/data/courseData";
-import { 
-  CalendarDays, 
-  BookOpen, 
-  Target, 
-  MessageCircle, 
-  TrendingUp, 
-  Clock,
-  CheckCircle,
-  AlertCircle
-} from "lucide-react";
+import { AIAdvisor } from "@/components/AIAdvisor";
+import { sampleCurrentSchedule, generateScheduleForUser } from "@/data/courseData";
 
-interface DashboardFormData {
+interface FormData {
   major: string;
   year: string;
   graduationTimeline: string;
-  workloadPreference: string;
   focusArea: string;
   constraints: string[];
+  completedCourses: string[];
+  apScores: { course: string; score: number }[];
 }
 
 const Dashboard = () => {
   const [isSetupComplete, setIsSetupComplete] = useState(false);
-  const [userProfile, setUserProfile] = useState<DashboardFormData | null>(null);
-  const [currentSchedule, setCurrentSchedule] = useState(sampleCurrentSchedule);
+  const [userProfile, setUserProfile] = useState<FormData | null>(null);
+  const [currentSchedule, setCurrentSchedule] = useState<any[]>([]);
+  
+  // Generate schedule when user profile changes
+  const updateScheduleBasedOnProfile = () => {
+    if (userProfile) {
+      const personalizedSchedule = generateScheduleForUser({
+        completedCourses: userProfile.completedCourses,
+        apScores: userProfile.apScores,
+        graduationTimeline: userProfile.graduationTimeline
+      });
+      setCurrentSchedule(personalizedSchedule);
+    }
+  };
   const [scheduleDays, setScheduleDays] = useState(5);
+  const [activeTab, setActiveTab] = useState('schedule');
+
+  const handleTabChange = (tab: string) => {
+    setActiveTab(tab);
+  };
 
   // Calculate dynamic stats based on user profile
   const getStatsForYear = (year: string) => {
@@ -77,7 +100,19 @@ const Dashboard = () => {
 
   const stats = getStatsForYear(userProfile?.year || 'freshman');
 
-  const handleSetupComplete = (data: any) => {
+  useEffect(() => {
+    updateScheduleBasedOnProfile();
+  }, [userProfile]);
+
+  // Initialize with default schedule on mount
+  useEffect(() => {
+    if (!isSetupComplete) {
+      const defaultSchedule = generateScheduleForUser({});
+      setCurrentSchedule(defaultSchedule);
+    }
+  }, []);
+
+  const handleFormSubmit = (data: FormData) => {
     setUserProfile(data);
     setIsSetupComplete(true);
   };
@@ -85,7 +120,7 @@ const Dashboard = () => {
   if (!isSetupComplete) {
     return (
       <div className="min-h-screen bg-gradient-subtle flex items-center justify-center p-4">
-        <MultiStepForm onComplete={handleSetupComplete} />
+        <MultiStepForm onComplete={handleFormSubmit} />
       </div>
     );
   }
@@ -166,9 +201,9 @@ const Dashboard = () => {
         </div>
 
         {/* Main Content */}
-        <div className="grid grid-cols-1 lg:grid-cols-3 gap-8">
+        <div className="grid grid-cols-1 xl:grid-cols-4 gap-8">
           {/* Left Column - Schedule and Planning */}
-          <div className="lg:col-span-2 space-y-8">
+          <div className="xl:col-span-3 space-y-8">
             <Tabs defaultValue="schedule" className="w-full">
               <TabsList className="grid w-full grid-cols-3">
                 <TabsTrigger value="schedule" className="flex items-center gap-2">
@@ -199,6 +234,161 @@ const Dashboard = () => {
               </TabsContent>
               
               <TabsContent value="roadmap" className="space-y-6">
+                {/* Degree Requirements Section */}
+                <Card className="shadow-card">
+                  <CardHeader>
+                    <CardTitle className="flex items-center gap-2">
+                      <Target className="h-5 w-5" />
+                      Degree Requirements Progress
+                    </CardTitle>
+                    <CardDescription>Track your progress towards graduation requirements</CardDescription>
+                  </CardHeader>
+                  <CardContent>
+                    <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4">
+                      {/* Total Credits */}
+                      <div className="space-y-2">
+                        <div className="flex items-center justify-between">
+                          <span className="text-sm font-medium">Total Credits</span>
+                          <span className="text-sm text-muted-foreground">
+                            {userProfile ? 
+                              (userProfile.completedCourses?.length || 0) * 4 : 0
+                            } / 180
+                          </span>
+                        </div>
+                        <Progress 
+                          value={userProfile ? 
+                            ((userProfile.completedCourses?.length || 0) * 4 / 180) * 100 : 0
+                          } 
+                          className="h-2" 
+                        />
+                        <span className="text-xs text-muted-foreground">
+                          {180 - (userProfile ? (userProfile.completedCourses?.length || 0) * 4 : 0)} credits remaining
+                        </span>
+                      </div>
+
+                      {/* Major Requirements */}
+                      <div className="space-y-2">
+                        <div className="flex items-center justify-between">
+                          <span className="text-sm font-medium">Major Courses</span>
+                          <span className="text-sm text-muted-foreground">
+                            {userProfile ? 
+                              userProfile.completedCourses?.filter(course => 
+                                course.startsWith('CS') || course.startsWith('MATH')
+                              ).length || 0 : 0
+                            } / 15
+                          </span>
+                        </div>
+                        <Progress 
+                          value={userProfile ? 
+                            ((userProfile.completedCourses?.filter(course => 
+                              course.startsWith('CS') || course.startsWith('MATH')
+                            ).length || 0) / 15) * 100 : 0
+                          } 
+                          className="h-2" 
+                        />
+                        <span className="text-xs text-muted-foreground">
+                          {15 - (userProfile ? 
+                            userProfile.completedCourses?.filter(course => 
+                              course.startsWith('CS') || course.startsWith('MATH')
+                            ).length || 0 : 0
+                          )} courses remaining
+                        </span>
+                      </div>
+
+                      {/* General Education */}
+                      <div className="space-y-2">
+                        <div className="flex items-center justify-between">
+                          <span className="text-sm font-medium">General Education</span>
+                          <span className="text-sm text-muted-foreground">
+                            {userProfile ? 
+                              userProfile.completedCourses?.filter(course => 
+                                course.startsWith('ENGCOMP') || course.startsWith('HIST') || 
+                                course.startsWith('PSYCH') || course.includes('GE')
+                              ).length || 0 : 0
+                            } / 10
+                          </span>
+                        </div>
+                        <Progress 
+                          value={userProfile ? 
+                            ((userProfile.completedCourses?.filter(course => 
+                              course.startsWith('ENGCOMP') || course.startsWith('HIST') || 
+                              course.startsWith('PSYCH') || course.includes('GE')
+                            ).length || 0) / 10) * 100 : 0
+                          } 
+                          className="h-2" 
+                        />
+                        <span className="text-xs text-muted-foreground">
+                          {10 - (userProfile ? 
+                            userProfile.completedCourses?.filter(course => 
+                              course.startsWith('ENGCOMP') || course.startsWith('HIST') || 
+                              course.startsWith('PSYCH') || course.includes('GE')
+                            ).length || 0 : 0
+                          )} courses remaining
+                        </span>
+                      </div>
+
+                      {/* Science Requirements */}
+                      <div className="space-y-2">
+                        <div className="flex items-center justify-between">
+                          <span className="text-sm font-medium">Science Courses</span>
+                          <span className="text-sm text-muted-foreground">
+                            {userProfile ? 
+                              userProfile.completedCourses?.filter(course => 
+                                course.startsWith('PHYSICS') || course.startsWith('CHEM') || 
+                                course.startsWith('LIFESCI') || course.startsWith('STATS')
+                              ).length || 0 : 0
+                            } / 6
+                          </span>
+                        </div>
+                        <Progress 
+                          value={userProfile ? 
+                            ((userProfile.completedCourses?.filter(course => 
+                              course.startsWith('PHYSICS') || course.startsWith('CHEM') || 
+                              course.startsWith('LIFESCI') || course.startsWith('STATS')
+                            ).length || 0) / 6) * 100 : 0
+                          } 
+                          className="h-2" 
+                        />
+                        <span className="text-xs text-muted-foreground">
+                          {6 - (userProfile ? 
+                            userProfile.completedCourses?.filter(course => 
+                              course.startsWith('PHYSICS') || course.startsWith('CHEM') || 
+                              course.startsWith('LIFESCI') || course.startsWith('STATS')
+                            ).length || 0 : 0
+                          )} courses remaining
+                        </span>
+                      </div>
+                    </div>
+
+                    {/* AP Credits Summary */}
+                    {userProfile?.apScores && userProfile.apScores.length > 0 && (
+                      <div className="mt-6 p-4 bg-muted/50 rounded-lg">
+                        <h4 className="font-medium mb-2 flex items-center gap-2">
+                          <GraduationCap className="h-4 w-4" />
+                          AP Credits Applied
+                        </h4>
+                        <div className="grid grid-cols-1 md:grid-cols-2 gap-4 text-sm">
+                          <div>
+                            <span className="font-medium">Total AP Credits: </span>
+                            <span className="text-success font-semibold">
+                              {userProfile.apScores.length * 4} credits
+                            </span>
+                          </div>
+                          <div>
+                            <span className="font-medium">Courses Skipped: </span>
+                            <span className="text-success font-semibold">
+                              {userProfile.apScores.length} courses
+                            </span>
+                          </div>
+                        </div>
+                        <div className="mt-2 text-xs text-muted-foreground">
+                          AP credits have been applied to reduce your degree requirements
+                        </div>
+                      </div>
+                    )}
+                  </CardContent>
+                </Card>
+
                 <Card className="shadow-card">
                   <CardHeader>
                     <CardTitle>4-Year Academic Roadmap</CardTitle>
@@ -207,52 +397,190 @@ const Dashboard = () => {
                   <CardContent>
                     <div className="space-y-6">
                       {/* Year Progress */}
-                      {["Freshman", "Sophomore", "Junior", "Senior"].map((year, index) => (
-                        <div key={year} className="space-y-4">
+                      {["Freshman", "Sophomore", "Junior", "Senior"].map((year, index) => {
+                        const currentYearIndex = userProfile?.year === 'freshman' ? 0 : 
+                                               userProfile?.year === 'sophomore' ? 1 : 
+                                               userProfile?.year === 'junior' ? 2 : 3;
+                        
+                        const isCompleted = index < currentYearIndex;
+                        const isInProgress = index === currentYearIndex;
+                        const isFuture = index > currentYearIndex;
+                        
+                        return (
+                          <div key={year} className="space-y-4">
                           <div className="flex items-center gap-3">
                             <div className={`w-8 h-8 rounded-full flex items-center justify-center text-sm font-semibold ${
-                              index <= 1 ? "bg-success text-success-foreground" : 
-                              index === 2 ? "bg-warning text-warning-foreground" :
+                              isCompleted ? "bg-success text-success-foreground" : 
+                              isInProgress ? "bg-warning text-warning-foreground" :
                               "bg-muted text-muted-foreground"
                             }`}>
                               {index + 1}
                             </div>
                             <h4 className="text-lg font-semibold">{year} Year</h4>
-                            {index <= 1 && <Badge variant="secondary">Completed</Badge>}
-                            {index === 2 && <Badge className="bg-warning text-warning-foreground">In Progress</Badge>}
+                            {isCompleted && <Badge variant="secondary">Completed</Badge>}
+                            {isInProgress && <Badge className="bg-warning text-warning-foreground">In Progress</Badge>}
+                            {isFuture && <Badge variant="outline">Planned</Badge>}
                           </div>
                           
-                          <div className="ml-11 grid grid-cols-2 gap-4">
+                          <div className="ml-11 grid grid-cols-3 gap-4">
                             <Card className="shadow-course">
                               <CardContent className="p-4">
                                 <h5 className="font-medium mb-2">Fall Quarter</h5>
                                 <div className="space-y-1 text-sm">
-                                  {index <= 1 ? (
+                                  {index === 0 ? (
+                                    // Freshman Fall
                                     <>
-                                      <div className="flex items-center gap-2">
-                                        <CheckCircle className="h-3 w-3 text-success" />
-                                        <span>CS31 - Intro to CS</span>
+                                      <div className={`flex items-center gap-2 ${isCompleted ? 'text-success' : isInProgress ? 'text-warning' : 'text-muted-foreground'}`}>
+                                        {isCompleted ? <CheckCircle className="h-3 w-3 text-success" /> : 
+                                         isInProgress ? <AlertCircle className="h-3 w-3 text-warning" /> : 
+                                         <div className="h-3 w-3 rounded-full border border-muted-foreground" />}
+                                        <span>CS31 - Intro to CS I</span>
                                       </div>
-                                      <div className="flex items-center gap-2">
-                                        <CheckCircle className="h-3 w-3 text-success" />
-                                        <span>Math 32A - Calculus</span>
+                                      <div className={`flex items-center gap-2 ${isCompleted ? 'text-success' : isInProgress ? 'text-warning' : 'text-muted-foreground'}`}>
+                                        {isCompleted ? <CheckCircle className="h-3 w-3 text-success" /> : 
+                                         isInProgress ? <AlertCircle className="h-3 w-3 text-warning" /> : 
+                                         <div className="h-3 w-3 rounded-full border border-muted-foreground" />}
+                                        <span>MATH31A - Calculus</span>
+                                      </div>
+                                      <div className={`flex items-center gap-2 ${isCompleted ? 'text-success' : isInProgress ? 'text-warning' : 'text-muted-foreground'}`}>
+                                        {isCompleted ? <CheckCircle className="h-3 w-3 text-success" /> : 
+                                         isInProgress ? <AlertCircle className="h-3 w-3 text-warning" /> : 
+                                         <div className="h-3 w-3 rounded-full border border-muted-foreground" />}
+                                        <span>ENGCOMP3 - Writing</span>
+                                      </div>
+                                    </>
+                                  ) : index === 1 ? (
+                                    // Sophomore Fall
+                                    <>
+                                      <div className={`flex items-center gap-2 ${isCompleted ? 'text-success' : isInProgress ? 'text-warning' : 'text-muted-foreground'}`}>
+                                        {isCompleted ? <CheckCircle className="h-3 w-3 text-success" /> : 
+                                         isInProgress ? <AlertCircle className="h-3 w-3 text-warning" /> : 
+                                         <div className="h-3 w-3 rounded-full border border-muted-foreground" />}
+                                        <span>CS111 - Operating Systems</span>
+                                      </div>
+                                      <div className={`flex items-center gap-2 ${isCompleted ? 'text-success' : isInProgress ? 'text-warning' : 'text-muted-foreground'}`}>
+                                        {isCompleted ? <CheckCircle className="h-3 w-3 text-success" /> : 
+                                         isInProgress ? <AlertCircle className="h-3 w-3 text-warning" /> : 
+                                         <div className="h-3 w-3 rounded-full border border-muted-foreground" />}
+                                        <span>STATS100A - Probability</span>
                                       </div>
                                     </>
                                   ) : index === 2 ? (
+                                    // Junior Fall
                                     <>
-                                      <div className="flex items-center gap-2">
-                                        <AlertCircle className="h-3 w-3 text-warning" />
-                                        <span>CS33 - Computer Org</span>
+                                      <div className={`flex items-center gap-2 ${isCompleted ? 'text-success' : isInProgress ? 'text-warning' : 'text-muted-foreground'}`}>
+                                        {isCompleted ? <CheckCircle className="h-3 w-3 text-success" /> : 
+                                         isInProgress ? <AlertCircle className="h-3 w-3 text-warning" /> : 
+                                         <div className="h-3 w-3 rounded-full border border-muted-foreground" />}
+                                        <span>CS143 - Database Systems</span>
                                       </div>
-                                      <div className="flex items-center gap-2">
-                                        <AlertCircle className="h-3 w-3 text-warning" />
-                                        <span>Math 33A - Linear Algebra</span>
+                                      <div className={`flex items-center gap-2 ${isCompleted ? 'text-success' : isInProgress ? 'text-warning' : 'text-muted-foreground'}`}>
+                                        {isCompleted ? <CheckCircle className="h-3 w-3 text-success" /> : 
+                                         isInProgress ? <AlertCircle className="h-3 w-3 text-warning" /> : 
+                                         <div className="h-3 w-3 rounded-full border border-muted-foreground" />}
+                                        <span>Upper Division Elective</span>
                                       </div>
                                     </>
                                   ) : (
+                                    // Senior Fall
                                     <>
-                                      <div className="text-muted-foreground">CS180 - Algorithms</div>
-                                      <div className="text-muted-foreground">Upper Division Elective</div>
+                                      <div className={`flex items-center gap-2 ${isCompleted ? 'text-success' : isInProgress ? 'text-warning' : 'text-muted-foreground'}`}>
+                                        {isCompleted ? <CheckCircle className="h-3 w-3 text-success" /> : 
+                                         isInProgress ? <AlertCircle className="h-3 w-3 text-warning" /> : 
+                                         <div className="h-3 w-3 rounded-full border border-muted-foreground" />}
+                                        <span>CS174A - Computer Graphics</span>
+                                      </div>
+                                      <div className={`flex items-center gap-2 ${isCompleted ? 'text-success' : isInProgress ? 'text-warning' : 'text-muted-foreground'}`}>
+                                        {isCompleted ? <CheckCircle className="h-3 w-3 text-success" /> : 
+                                         isInProgress ? <AlertCircle className="h-3 w-3 text-warning" /> : 
+                                         <div className="h-3 w-3 rounded-full border border-muted-foreground" />}
+                                        <span>General Education</span>
+                                      </div>
+                                    </>
+                                  )}
+                                </div>
+                              </CardContent>
+                            </Card>
+                            
+                            <Card className="shadow-course">
+                              <CardContent className="p-4">
+                                <h5 className="font-medium mb-2">Winter Quarter</h5>
+                                <div className="space-y-1 text-sm">
+                                  {index === 0 ? (
+                                    // Freshman Winter
+                                    <>
+                                      <div className={`flex items-center gap-2 ${isCompleted ? 'text-success' : isInProgress ? 'text-warning' : 'text-muted-foreground'}`}>
+                                        {isCompleted ? <CheckCircle className="h-3 w-3 text-success" /> : 
+                                         isInProgress ? <AlertCircle className="h-3 w-3 text-warning" /> : 
+                                         <div className="h-3 w-3 rounded-full border border-muted-foreground" />}
+                                        <span>CS32 - Data Structures</span>
+                                      </div>
+                                      <div className={`flex items-center gap-2 ${isCompleted ? 'text-success' : isInProgress ? 'text-warning' : 'text-muted-foreground'}`}>
+                                        {isCompleted ? <CheckCircle className="h-3 w-3 text-success" /> : 
+                                         isInProgress ? <AlertCircle className="h-3 w-3 text-warning" /> : 
+                                         <div className="h-3 w-3 rounded-full border border-muted-foreground" />}
+                                        <span>MATH31B - Integration & Series</span>
+                                      </div>
+                                      <div className={`flex items-center gap-2 ${isCompleted ? 'text-success' : isInProgress ? 'text-warning' : 'text-muted-foreground'}`}>
+                                        {isCompleted ? <CheckCircle className="h-3 w-3 text-success" /> : 
+                                         isInProgress ? <AlertCircle className="h-3 w-3 text-warning" /> : 
+                                         <div className="h-3 w-3 rounded-full border border-muted-foreground" />}
+                                        <span>MATH61 - Discrete Structures</span>
+                                      </div>
+                                    </>
+                                  ) : index === 1 ? (
+                                    // Sophomore Winter
+                                    <>
+                                      <div className={`flex items-center gap-2 ${isCompleted ? 'text-success' : isInProgress ? 'text-warning' : 'text-muted-foreground'}`}>
+                                        {isCompleted ? <CheckCircle className="h-3 w-3 text-success" /> : 
+                                         isInProgress ? <AlertCircle className="h-3 w-3 text-warning" /> : 
+                                         <div className="h-3 w-3 rounded-full border border-muted-foreground" />}
+                                        <span>CS35L - Software Construction</span>
+                                      </div>
+                                      <div className={`flex items-center gap-2 ${isCompleted ? 'text-success' : isInProgress ? 'text-warning' : 'text-muted-foreground'}`}>
+                                        {isCompleted ? <CheckCircle className="h-3 w-3 text-success" /> : 
+                                         isInProgress ? <AlertCircle className="h-3 w-3 text-warning" /> : 
+                                         <div className="h-3 w-3 rounded-full border border-muted-foreground" />}
+                                        <span>MATH33A - Linear Algebra</span>
+                                      </div>
+                                      <div className={`flex items-center gap-2 ${isCompleted ? 'text-success' : isInProgress ? 'text-warning' : 'text-muted-foreground'}`}>
+                                        {isCompleted ? <CheckCircle className="h-3 w-3 text-success" /> : 
+                                         isInProgress ? <AlertCircle className="h-3 w-3 text-warning" /> : 
+                                         <div className="h-3 w-3 rounded-full border border-muted-foreground" />}
+                                        <span>PHYSICS1B - E&M</span>
+                                      </div>
+                                    </>
+                                  ) : index === 2 ? (
+                                    // Junior Winter
+                                    <>
+                                      <div className={`flex items-center gap-2 ${isCompleted ? 'text-success' : isInProgress ? 'text-warning' : 'text-muted-foreground'}`}>
+                                        {isCompleted ? <CheckCircle className="h-3 w-3 text-success" /> : 
+                                         isInProgress ? <AlertCircle className="h-3 w-3 text-warning" /> : 
+                                         <div className="h-3 w-3 rounded-full border border-muted-foreground" />}
+                                        <span>CS131 - Programming Languages</span>
+                                      </div>
+                                      <div className={`flex items-center gap-2 ${isCompleted ? 'text-success' : isInProgress ? 'text-warning' : 'text-muted-foreground'}`}>
+                                        {isCompleted ? <CheckCircle className="h-3 w-3 text-success" /> : 
+                                         isInProgress ? <AlertCircle className="h-3 w-3 text-warning" /> : 
+                                         <div className="h-3 w-3 rounded-full border border-muted-foreground" />}
+                                        <span>CS180 - Algorithms & Complexity</span>
+                                      </div>
+                                    </>
+                                  ) : (
+                                    // Senior Winter
+                                    <>
+                                      <div className={`flex items-center gap-2 ${isCompleted ? 'text-success' : isInProgress ? 'text-warning' : 'text-muted-foreground'}`}>
+                                        {isCompleted ? <CheckCircle className="h-3 w-3 text-success" /> : 
+                                         isInProgress ? <AlertCircle className="h-3 w-3 text-warning" /> : 
+                                         <div className="h-3 w-3 rounded-full border border-muted-foreground" />}
+                                        <span>CS170A - Machine Learning</span>
+                                      </div>
+                                      <div className={`flex items-center gap-2 ${isCompleted ? 'text-success' : isInProgress ? 'text-warning' : 'text-muted-foreground'}`}>
+                                        {isCompleted ? <CheckCircle className="h-3 w-3 text-success" /> : 
+                                         isInProgress ? <AlertCircle className="h-3 w-3 text-warning" /> : 
+                                         <div className="h-3 w-3 rounded-full border border-muted-foreground" />}
+                                        <span>CS188 - Computer Vision</span>
+                                      </div>
                                     </>
                                   )}
                                 </div>
@@ -263,26 +591,75 @@ const Dashboard = () => {
                               <CardContent className="p-4">
                                 <h5 className="font-medium mb-2">Spring Quarter</h5>
                                 <div className="space-y-1 text-sm">
-                                  {index <= 1 ? (
+                                  {index === 0 ? (
+                                    // Freshman Spring
                                     <>
-                                      <div className="flex items-center gap-2">
-                                        <CheckCircle className="h-3 w-3 text-success" />
-                                        <span>CS32 - Data Structures</span>
+                                      <div className={`flex items-center gap-2 ${isCompleted ? 'text-success' : isInProgress ? 'text-warning' : 'text-muted-foreground'}`}>
+                                        {isCompleted ? <CheckCircle className="h-3 w-3 text-success" /> : 
+                                         isInProgress ? <AlertCircle className="h-3 w-3 text-warning" /> : 
+                                         <div className="h-3 w-3 rounded-full border border-muted-foreground" />}
+                                        <span>CS33 - Computer Organization</span>
                                       </div>
-                                      <div className="flex items-center gap-2">
-                                        <CheckCircle className="h-3 w-3 text-success" />
-                                        <span>Math 32B - Calculus</span>
+                                      <div className={`flex items-center gap-2 ${isCompleted ? 'text-success' : isInProgress ? 'text-warning' : 'text-muted-foreground'}`}>
+                                        {isCompleted ? <CheckCircle className="h-3 w-3 text-success" /> : 
+                                         isInProgress ? <AlertCircle className="h-3 w-3 text-warning" /> : 
+                                         <div className="h-3 w-3 rounded-full border border-muted-foreground" />}
+                                        <span>MATH32A - Multivariable Calculus</span>
+                                      </div>
+                                      <div className={`flex items-center gap-2 ${isCompleted ? 'text-success' : isInProgress ? 'text-warning' : 'text-muted-foreground'}`}>
+                                        {isCompleted ? <CheckCircle className="h-3 w-3 text-success" /> : 
+                                         isInProgress ? <AlertCircle className="h-3 w-3 text-warning" /> : 
+                                         <div className="h-3 w-3 rounded-full border border-muted-foreground" />}
+                                        <span>PHYSICS1A - Mechanics</span>
+                                      </div>
+                                    </>
+                                  ) : index === 1 ? (
+                                    // Sophomore Spring
+                                    <>
+                                      <div className={`flex items-center gap-2 ${isCompleted ? 'text-success' : isInProgress ? 'text-warning' : 'text-muted-foreground'}`}>
+                                        {isCompleted ? <CheckCircle className="h-3 w-3 text-success" /> : 
+                                         isInProgress ? <AlertCircle className="h-3 w-3 text-warning" /> : 
+                                         <div className="h-3 w-3 rounded-full border border-muted-foreground" />}
+                                        <span>CS118 - Computer Networking</span>
+                                      </div>
+                                      <div className={`flex items-center gap-2 ${isCompleted ? 'text-success' : isInProgress ? 'text-warning' : 'text-muted-foreground'}`}>
+                                        {isCompleted ? <CheckCircle className="h-3 w-3 text-success" /> : 
+                                         isInProgress ? <AlertCircle className="h-3 w-3 text-warning" /> : 
+                                         <div className="h-3 w-3 rounded-full border border-muted-foreground" />}
+                                        <span>Technical Elective</span>
                                       </div>
                                     </>
                                   ) : index === 2 ? (
+                                    // Junior Spring
                                     <>
-                                      <div className="text-muted-foreground">CS111 - Operating Systems</div>
-                                      <div className="text-muted-foreground">GE Course</div>
+                                      <div className={`flex items-center gap-2 ${isCompleted ? 'text-success' : isInProgress ? 'text-warning' : 'text-muted-foreground'}`}>
+                                        {isCompleted ? <CheckCircle className="h-3 w-3 text-success" /> : 
+                                         isInProgress ? <AlertCircle className="h-3 w-3 text-warning" /> : 
+                                         <div className="h-3 w-3 rounded-full border border-muted-foreground" />}
+                                        <span>CS181 - Formal Languages</span>
+                                      </div>
+                                      <div className={`flex items-center gap-2 ${isCompleted ? 'text-success' : isInProgress ? 'text-warning' : 'text-muted-foreground'}`}>
+                                        {isCompleted ? <CheckCircle className="h-3 w-3 text-success" /> : 
+                                         isInProgress ? <AlertCircle className="h-3 w-3 text-warning" /> : 
+                                         <div className="h-3 w-3 rounded-full border border-muted-foreground" />}
+                                        <span>General Education</span>
+                                      </div>
                                     </>
                                   ) : (
+                                    // Senior Spring
                                     <>
-                                      <div className="text-muted-foreground">CS170 - Machine Learning</div>
-                                      <div className="text-muted-foreground">Technical Elective</div>
+                                      <div className={`flex items-center gap-2 ${isCompleted ? 'text-success' : isInProgress ? 'text-warning' : 'text-muted-foreground'}`}>
+                                        {isCompleted ? <CheckCircle className="h-3 w-3 text-success" /> : 
+                                         isInProgress ? <AlertCircle className="h-3 w-3 text-warning" /> : 
+                                         <div className="h-3 w-3 rounded-full border border-muted-foreground" />}
+                                        <span>CS161 - Artificial Intelligence</span>
+                                      </div>
+                                      <div className={`flex items-center gap-2 ${isCompleted ? 'text-success' : isInProgress ? 'text-warning' : 'text-muted-foreground'}`}>
+                                        {isCompleted ? <CheckCircle className="h-3 w-3 text-success" /> : 
+                                         isInProgress ? <AlertCircle className="h-3 w-3 text-warning" /> : 
+                                         <div className="h-3 w-3 rounded-full border border-muted-foreground" />}
+                                        <span>Capstone Project</span>
+                                      </div>
                                     </>
                                   )}
                                 </div>
@@ -290,7 +667,8 @@ const Dashboard = () => {
                             </Card>
                           </div>
                         </div>
-                      ))}
+                        );
+                      })}
                     </div>
                   </CardContent>
                 </Card>
@@ -344,37 +722,98 @@ const Dashboard = () => {
                     ))}
                   </CardContent>
                 </Card>
+
+                {/* Study Plans Section */}
+                <Card className="shadow-card">
+                  <CardHeader>
+                    <CardTitle className="flex items-center justify-between">
+                      <span>Study Plans</span>
+                      <Button size="sm">
+                        <Plus className="h-4 w-4 mr-2" />
+                        Create Plan
+                      </Button>
+                    </CardTitle>
+                    <CardDescription>Personalized academic planning paths</CardDescription>
+                  </CardHeader>
+                  <CardContent className="space-y-4">
+                    {[
+                      {
+                        id: '1',
+                        title: 'AI Specialization Track',
+                        description: 'Optimized path for artificial intelligence and machine learning focus',
+                        timeline: '4 semesters',
+                        courses: ['CS188', 'CS189', 'CS285', 'CS294'],
+                        milestones: ['Complete core AI courses', 'Research project', 'Industry internship'],
+                        created: new Date('2024-01-15')
+                      },
+                      {
+                        id: '2',
+                        title: 'Early Graduation Plan',
+                        description: 'Accelerated timeline to graduate in 3.5 years',
+                        timeline: '7 semesters',
+                        courses: ['CS61A', 'CS61B', 'CS70', 'CS188', 'CS189'],
+                        milestones: ['Summer courses', 'Overload quarters', 'Thesis completion'],
+                        created: new Date('2024-02-01')
+                      }
+                    ].map((plan) => (
+                      <Card key={plan.id}>
+                        <CardHeader>
+                          <div className="flex justify-between items-start">
+                            <div>
+                              <CardTitle className="text-lg">{plan.title}</CardTitle>
+                              <CardDescription>{plan.description}</CardDescription>
+                            </div>
+                            <Badge variant="outline">{plan.timeline}</Badge>
+                          </div>
+                        </CardHeader>
+                        <CardContent className="space-y-4">
+                          <div>
+                            <h4 className="font-medium text-sm mb-2">Key Courses</h4>
+                            <div className="flex flex-wrap gap-2">
+                              {plan.courses.map((course) => (
+                                <Badge key={course} variant="secondary">{course}</Badge>
+                              ))}
+                            </div>
+                          </div>
+                          
+                          <div>
+                            <h4 className="font-medium text-sm mb-2">Milestones</h4>
+                            <ul className="text-sm text-gray-600 space-y-1">
+                              {plan.milestones.map((milestone, index) => (
+                                <li key={index} className="flex items-center space-x-2">
+                                  <CheckCircle className="h-3 w-3 text-green-500" />
+                                  <span>{milestone}</span>
+                                </li>
+                              ))}
+                            </ul>
+                          </div>
+
+                          <div className="flex justify-between items-center pt-2 border-t">
+                            <span className="text-xs text-gray-500">
+                              Created {plan.created.toLocaleDateString()}
+                            </span>
+                            <div className="space-x-2">
+                              <Button variant="outline" size="sm">View Details</Button>
+                              <Button size="sm">Apply Plan</Button>
+                            </div>
+                          </div>
+                        </CardContent>
+                      </Card>
+                    ))}
+                  </CardContent>
+                </Card>
               </TabsContent>
             </Tabs>
           </div>
 
           {/* Right Column - AI Advisor */}
           <div className="space-y-8">
-            <AdvisorChat />
-            
-            {/* Quick Actions */}
-            <Card className="shadow-card">
-              <CardHeader>
-                <CardTitle className="flex items-center gap-2">
-                  <MessageCircle className="h-5 w-5" />
-                  Quick Actions
-                </CardTitle>
-              </CardHeader>
-              <CardContent className="space-y-3">
-                <Button variant="outline" className="w-full justify-start">
-                  <CalendarDays className="h-4 w-4 mr-2" />
-                  Generate Alternative Schedules
-                </Button>
-                <Button variant="outline" className="w-full justify-start">
-                  <BookOpen className="h-4 w-4 mr-2" />
-                  View Degree Requirements
-                </Button>
-                <Button variant="outline" className="w-full justify-start">
-                  <Target className="h-4 w-4 mr-2" />
-                  Update Academic Goals
-                </Button>
-              </CardContent>
-            </Card>
+            <AIAdvisor 
+              studentId="user123"
+              currentSchedule={currentSchedule}
+              userProfile={userProfile}
+              onTabChange={handleTabChange}
+            />
           </div>
         </div>
       </div>

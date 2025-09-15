@@ -473,48 +473,124 @@ export const getAvailableCourses = (major: string, completedCourses: string[]): 
   );
 };
 
-// Sample current schedule data - 5 courses for 3-year accelerated track
-export const sampleCurrentSchedule: ScheduledCourse[] = [
-  {
-    ...allCourses.find(c => c.code === "CS31")!,
-    instructor: "Dr. Smith",
-    location: "Boelter 5420",
-    startTime: "09:00",
-    endTime: "10:50",
-    days: ["M", "W", "F"]
-  },
-  {
-    ...allCourses.find(c => c.code === "MATH31A")!,
-    instructor: "Prof. Johnson",
-    location: "MS 6221",
-    startTime: "11:00",
-    endTime: "12:50",
-    days: ["T", "R"]
-  },
-  {
-    ...allCourses.find(c => c.code === "ENGCOMP3")!,
-    instructor: "Dr. Williams",
-    location: "Humanities A65",
-    startTime: "14:00",
-    endTime: "15:50",
-    days: ["M", "W"]
-  },
-  {
-    ...allCourses.find(c => c.code === "PHYSICS1A")!,
-    instructor: "Prof. Chen",
-    location: "Physics 1200",
-    startTime: "13:00",
-    endTime: "14:50",
-    days: ["T", "R"]
-  },
-  {
-    ...allCourses.find(c => c.code === "PHILOS7")!,
-    instructor: "Dr. Martinez",
-    location: "Humanities 210",
-    startTime: "16:00",
-    endTime: "17:50",
-    days: ["M", "W", "F"]
-  }
-].filter((course, index, self) => 
-  index === self.findIndex(c => c.code === course.code)
-);
+// Generate schedule based on user profile, excluding completed courses and AP equivalents
+export const generateScheduleForUser = (
+  userProfile: { 
+    completedCourses?: string[], 
+    apScores?: { course: string; score: number }[],
+    graduationTimeline?: string 
+  } = {}
+): ScheduledCourse[] => {
+  const { completedCourses = [], apScores = [], graduationTimeline = "4_years" } = userProfile;
+  
+  // Get AP equivalent courses that should be excluded using proper AP course matching
+  const apEquivalents: string[] = [];
+  apScores.forEach(ap => {
+    // Handle both full AP names and shortened versions
+    const courseName = ap.course.toLowerCase();
+    
+    // Computer Science AP
+    if ((courseName.includes("computer science") || courseName === "computer science a") && ap.score >= 4) {
+      apEquivalents.push("CS31");
+      if (ap.score >= 5) {
+        apEquivalents.push("CS32");
+      }
+    }
+    
+    // Calculus AP
+    if ((courseName.includes("calculus bc") || courseName === "calculus bc") && ap.score >= 4) {
+      apEquivalents.push("MATH31A", "MATH31B");
+    } else if ((courseName.includes("calculus ab") || courseName === "calculus ab") && ap.score >= 4) {
+      apEquivalents.push("MATH31A");
+    }
+    
+    // Physics AP
+    if ((courseName.includes("physics c") && courseName.includes("mechanics")) || 
+        courseName === "physics c: mechanics" && ap.score >= 4) {
+      apEquivalents.push("PHYSICS1A");
+    }
+    if ((courseName.includes("physics c") && (courseName.includes("electricity") || courseName.includes("magnetism"))) || 
+        courseName === "physics c: electricity and magnetism" && ap.score >= 4) {
+      apEquivalents.push("PHYSICS1B");
+    }
+    
+    // English AP
+    if ((courseName.includes("english") && (courseName.includes("language") || courseName.includes("literature"))) && ap.score >= 4) {
+      apEquivalents.push("ENGCOMP3");
+    }
+    
+    // Statistics AP
+    if (courseName.includes("statistics") && ap.score >= 4) {
+      apEquivalents.push("STATS10");
+    }
+    
+    // Chemistry AP
+    if (courseName.includes("chemistry") && ap.score >= 4) {
+      apEquivalents.push("CHEM20A");
+    }
+    
+    // Biology AP
+    if (courseName.includes("biology") && ap.score >= 4) {
+      apEquivalents.push("LIFESCI7A");
+    }
+    
+    // History AP
+    if ((courseName.includes("us history") || courseName.includes("united states")) && ap.score >= 4) {
+      apEquivalents.push("HIST13A");
+    }
+    if (courseName.includes("world history") && ap.score >= 4) {
+      apEquivalents.push("HIST1A");
+    }
+    
+    // Psychology AP
+    if (courseName.includes("psychology") && ap.score >= 4) {
+      apEquivalents.push("PSYCH10");
+    }
+  });
+
+  // All courses to exclude (completed + AP equivalents)
+  const excludedCourses = [...completedCourses, ...apEquivalents];
+  
+  // Get available courses that haven't been completed or satisfied by AP
+  const availableCourses = allCourses.filter(course => 
+    !excludedCourses.includes(course.code) &&
+    arePrerequisitesMet(course.code, [...completedCourses, ...apEquivalents])
+  );
+
+  // Determine course count based on graduation timeline
+  const courseCount = graduationTimeline === "3_years" ? 5 : 
+                     graduationTimeline === "5_years" ? 3 : 4;
+
+  // Priority order: core CS courses first, then math, then science, then GE
+  const prioritizedCourses = availableCourses.sort((a, b) => {
+    const priority = { core: 1, math: 2, science: 3, ge: 4, elective: 5 };
+    return (priority[a.type] || 6) - (priority[b.type] || 6);
+  });
+
+  // Take the top courses up to the course count limit
+  const selectedCourses = prioritizedCourses.slice(0, courseCount);
+
+  // Convert to scheduled courses with sample times
+  const timeSlots = [
+    { start: "09:00", end: "10:50", days: ["M", "W"] },
+    { start: "11:00", end: "12:50", days: ["T", "R"] },
+    { start: "13:00", end: "14:50", days: ["T", "R"] },
+    { start: "14:00", end: "15:50", days: ["M", "W"] },
+    { start: "09:00", end: "10:50", days: ["F"] }
+  ];
+
+  const instructors = ["Dr. Smith", "Prof. Johnson", "Dr. Williams", "Prof. Chen", "Dr. Martinez"];
+  const locations = ["Boelter 5420", "MS 6221", "Humanities A65", "Physics 1200", "Engineering VI"];
+
+  return selectedCourses.map((course, index) => ({
+    ...course,
+    instructor: instructors[index % instructors.length],
+    location: locations[index % locations.length],
+    startTime: timeSlots[index % timeSlots.length].start,
+    endTime: timeSlots[index % timeSlots.length].end,
+    days: timeSlots[index % timeSlots.length].days
+  }));
+};
+
+// Sample current schedule data - 4 courses for 4-year standard track
+export const sampleCurrentSchedule: ScheduledCourse[] = generateScheduleForUser();

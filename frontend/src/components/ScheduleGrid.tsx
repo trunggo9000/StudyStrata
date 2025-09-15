@@ -64,15 +64,15 @@ const mockCourses: Course[] = [
   },
   {
     id: "4",
-    code: "LIFESCI7A",
-    name: "Cell and Molecular Biology",
-    instructor: "Prof. Davis",
-    location: "Dodd 154",
-    startTime: "16:00",
-    endTime: "17:50", 
+    code: "PHYSICS1A",
+    name: "Physics for Scientists and Engineers: Mechanics",
+    instructor: "Prof. Chen",
+    location: "Physics 1200",
+    startTime: "13:00",
+    endTime: "14:50", 
     days: ["T", "R"],
     credits: 4,
-    difficulty: "medium",
+    difficulty: "hard",
     type: "science"
   }
 ];
@@ -105,14 +105,19 @@ const getTypeColor = (type: string) => {
   }
 };
 
-const ScheduleGrid = ({ courses = mockCourses, title = "Weekly Schedule", scheduleDays = 5 }: ScheduleGridProps) => {
+const ScheduleGrid = ({ courses, title = "Weekly Schedule", scheduleDays = 5 }: ScheduleGridProps) => {
+  // Always use provided courses if available, only use mock as absolute fallback
+  const displayCourses = courses || mockCourses;
   const getCoursesForSlot = (day: string, time: string) => {
-    return courses.filter(course => {
+    return displayCourses.filter(course => {
       if (!course.days.includes(day)) return false;
       
-      const start = parseInt(time.replace(":", ""));
-      const end = parseInt(course.startTime.replace(":", ""));
-      return start === end;
+      const slotTime = parseInt(time.replace(":", ""));
+      const courseStart = parseInt(course.startTime.replace(":", ""));
+      const courseEnd = parseInt(course.endTime.replace(":", ""));
+      
+      // Only show course in its starting time slot to prevent overlaps
+      return slotTime === courseStart;
     });
   };
 
@@ -154,34 +159,42 @@ const ScheduleGrid = ({ courses = mockCourses, title = "Weekly Schedule", schedu
                 {displayDayAbbr.map(day => {
                   const coursesInSlot = getCoursesForSlot(day, time);
                   return (
-                    <div key={`${day}-${time}`} className="p-1 border-r border-b min-h-[60px] relative">
-                      {coursesInSlot.map(course => {
+                    <div key={`${day}-${time}`} className="p-1 border-r border-b min-h-[70px] relative bg-gray-50/50">
+                      {coursesInSlot.map((course, index) => {
                         const duration = getDurationInSlots(course.startTime, course.endTime);
                         return (
                           <div
-                            key={course.id}
-                            className="absolute inset-1 rounded-md p-2 text-xs overflow-hidden shadow-sm"
+                            key={`${course.id}-${day}-${time}`}
+                            className="absolute rounded-lg p-2 text-xs overflow-hidden shadow-md border border-white/20"
                             style={{
-                              height: `${duration * 60 - 8}px`,
-                              backgroundColor: 'var(--primary)',
-                              color: 'var(--primary-foreground)'
+                              top: `${4 + index * 2}px`,
+                              left: '4px',
+                              right: '4px',
+                              height: `${Math.max(duration * 70 - 12, 60)}px`,
+                              backgroundColor: getTypeColor(course.type).includes('bg-') ? 
+                                (course.type === 'core' ? '#3b82f6' :
+                                 course.type === 'math' ? '#6366f1' :
+                                 course.type === 'science' ? '#14b8a6' :
+                                 course.type === 'ge' ? '#10b981' : '#6b7280') : '#3b82f6',
+                              color: 'white',
+                              zIndex: 10 + index
                             }}
                           >
-                            <div className="font-semibold text-xs mb-1">{course.code}</div>
-                            <div className="text-xs opacity-90 mb-1 line-clamp-2">{course.name}</div>
-                            <div className="flex items-center gap-1 text-xs opacity-75">
-                              <User className="h-3 w-3" />
+                            <div className="font-bold text-sm mb-1">{course.code}</div>
+                            <div className="text-xs opacity-95 mb-1 leading-tight line-clamp-1">{course.name}</div>
+                            <div className="flex items-center gap-1 text-xs opacity-90 mb-1">
+                              <User className="h-2.5 w-2.5 flex-shrink-0" />
                               <span className="truncate">{course.instructor}</span>
                             </div>
-                            <div className="flex items-center gap-1 text-xs opacity-75 mt-1">
-                              <MapPin className="h-3 w-3" />
+                            <div className="flex items-center gap-1 text-xs opacity-90 mb-1">
+                              <MapPin className="h-2.5 w-2.5 flex-shrink-0" />
                               <span className="truncate">{course.location}</span>
                             </div>
-                            <div className="flex gap-1 mt-1">
-                              <Badge className={`text-xs px-1 py-0 ${getDifficultyColor(course.difficulty)}`}>
+                            <div className="flex gap-1 flex-wrap">
+                              <Badge className="text-xs px-1.5 py-0.5 bg-white/20 text-white border-white/30">
                                 {course.difficulty}
                               </Badge>
-                              <Badge className={`text-xs px-1 py-0 ${getTypeColor(course.type)}`}>
+                              <Badge className="text-xs px-1.5 py-0.5 bg-white/20 text-white border-white/30">
                                 {course.type}
                               </Badge>
                             </div>

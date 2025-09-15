@@ -316,23 +316,36 @@ class AISchedulingEngine:
                 ai_recommendations = json.loads(response)
             except json.JSONDecodeError:
                 # Fallback to rule-based recommendations
-                ai_recommendations = self._fallback_recommendations(available_courses)
+                ai_recommendations = self._fallback_recommendations(available_courses, constraints)
             
             return ai_recommendations
             
         except Exception as e:
             logger.error(f"Error getting AI recommendations: {e}")
-            return self._fallback_recommendations(available_courses)
+            return self._fallback_recommendations(available_courses, constraints)
     
-    def _fallback_recommendations(self, available_courses: List[CourseNode]) -> Dict[str, Any]:
+    def _fallback_recommendations(self, available_courses: List[CourseNode], constraints: ScheduleConstraints = None) -> Dict[str, Any]:
         """Fallback rule-based recommendations."""
+        # Determine course count based on graduation timeline
+        course_count = 4  # Default for 4-year timeline
+        if constraints and constraints.graduation_timeline:
+            if constraints.graduation_timeline == "3_years":
+                course_count = 5  # Accelerated
+            elif constraints.graduation_timeline == "4_years":
+                course_count = 4  # Standard
+            elif constraints.graduation_timeline == "5_years":
+                course_count = 3  # Extended
+        
+        # Sort courses by priority (prerequisites first, then by difficulty)
+        priority_courses = sorted(
+            available_courses,
+            key=lambda x: (len(x.prerequisites), x.difficulty)
+        )
+        
         return {
-            "recommended_courses": [course.id for course in available_courses[:8]],
-            "reasoning": "Rule-based recommendation due to AI service unavailability",
-            "priority_order": sorted(
-                available_courses,
-                key=lambda x: (len(x.prerequisites), x.difficulty)
-            )[:8]
+            "recommended_courses": [course.id for course in priority_courses[:course_count]],
+            "reasoning": f"Rule-based recommendation for {constraints.graduation_timeline if constraints else '4-year'} timeline ({course_count} courses)",
+            "priority_order": priority_courses[:course_count]
         }
     
     async def _optimize_schedule(
@@ -481,7 +494,8 @@ class AISchedulingEngine:
     async def get_course_recommendations(
         self,
         user_id: str,
-        context: str = "general"
+        context: str = "general",
+        graduation_timeline: str = "4_years"
     ) -> Dict[str, Any]:
         """Get AI-powered course recommendations."""
         try:
@@ -495,11 +509,14 @@ class AISchedulingEngine:
             # Get available courses
             available_courses = await self._get_available_courses(completed_courses)
             
+            # Create constraints with graduation timeline
+            constraints = ScheduleConstraints(graduation_timeline=graduation_timeline)
+            
             # Use AI to recommend courses
             recommendations = await self._get_ai_recommendations(
                 completed_courses,
                 available_courses,
-                ScheduleConstraints(),
+                constraints,
                 {"context": context}
             )
             

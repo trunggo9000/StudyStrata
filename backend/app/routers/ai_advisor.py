@@ -111,8 +111,15 @@ async def get_course_recommendations(request: RecommendationRequest, user_id: st
         if cached_recommendations:
             return cached_recommendations
         
+        # Get user's graduation timeline from preferences
+        graduation_timeline = request.preferences.get('graduation_timeline', '4_years')
+        
         # Get recommendations from AI engine
-        recommendations = await ai_engine.get_course_recommendations(user_id, request.context)
+        recommendations = await ai_engine.get_course_recommendations(
+            user_id, 
+            request.context, 
+            graduation_timeline
+        )
         
         # Cache recommendations
         await set_cached(cache_key, recommendations, ttl=3600)
@@ -261,7 +268,17 @@ async def generate_advisor_response(context: Dict[str, Any]) -> str:
             return "Prerequisites are important for building foundational knowledge. I can help you understand the prerequisite chains for any course. Which specific course or area are you interested in?"
         
         elif "next quarter" in user_message or "recommend" in user_message:
-            return "Based on your completed courses, I recommend focusing on courses that build upon your foundation while maintaining a balanced difficulty level. Would you like me to generate a specific schedule recommendation?"
+            # Get user's graduation timeline from context
+            graduation_timeline = context.get("graduation_timeline", "4_years")
+            course_count = 4  # Default
+            if graduation_timeline == "3_years":
+                course_count = 5
+            elif graduation_timeline == "4_years": 
+                course_count = 4
+            elif graduation_timeline == "5_years":
+                course_count = 3
+            
+            return f"Based on your completed courses and {graduation_timeline.replace('_', '-')} graduation timeline, I recommend taking {course_count} courses that build upon your foundation while maintaining a balanced difficulty level. Would you like me to generate a specific schedule recommendation?"
         
         elif "graduation" in user_message or "timeline" in user_message:
             return "Let's work on your graduation timeline! Based on your current progress, I can help create a quarter-by-quarter plan to reach your graduation goal efficiently."
